@@ -147,8 +147,8 @@ def deck():
         return s
 
     def say(s, text, y=6.03, h=.75):
-        box(s, .56, y, 12.2, h, LIGHT)
-        txt(s, .75, y+.10, 11.8, h-.18, "WHAT I WILL SAY  " + text, 13.4, NAVY)
+        # Narration lives in the separate read-aloud script, never on slides.
+        return
 
     def link(s, x, y, w, label, url, size=12, color=TEAL):
         shape = txt(s, x, y, w, .38, label, size, color, True)
@@ -245,7 +245,7 @@ def deck():
     box(s, .57, 1.55, 6.08, 3.96, NAVY)
     txt(s, .85, 1.82, 5.55, 3.28,
         "Innovation: r = wrap(βobs − βpred)\nS = H P⁻ Hᵀ + R\nK = P⁻ Hᵀ / S\ns⁺ = s⁻ + K r\nP⁺ = (I − KH)P⁻(I − KH)ᵀ + KRKᵀ", 20, WHITE)
-    card(s, 6.93, 1.55, 5.84, 3.96, "How I explain it",
+    card(s, 6.93, 1.55, 5.84, 3.96, "Correction terms",
          "The innovation is the observed minus predicted tag angle. K decides how much the estimate moves. I used 3° bearing standard deviation (R) and per-step motion standard deviations of 7 mm, 7 mm and 0.5° (Q). The Joseph covariance form helps preserve numerical stability.")
     link(s, .67, 5.61, 6.2, "Correction code: ekf.py lines 53–65", CODE+"ekf.py#L53-L65")
     link(s, 6.89, 5.61, 5.8, "Tag updates: analyze.py lines 73–87", CODE+"analyze.py#L73-L87")
@@ -282,13 +282,13 @@ def deck():
     txt(s, .88, 2.50, 5.18, 1.32,
         "The YouTube Short combines phone footage and the robot camera side by side. It includes the setup attempts and the analyzed runs.", 19, WHITE)
     link(s, .89, 4.44, 5.2, "Open the YouTube video", VIDEO, 18, color=WHITE)
-    card(s, 6.74, 1.52, 6.03, 3.79, "GitHub files to show if asked",
+    card(s, 6.74, 1.52, 6.03, 3.79, "Project repository",
          "run_trial.py: motion command and capture\nekf.py: prediction, bearing and correction\nanalyze.py: replay and comparison\nconfig.json: tag, camera and noise settings\nresults/summary.csv: eight-trial numbers")
     link(s, 6.91, 5.44, 5.55, "Open the Phase 4 GitHub folder", REPO, 15)
     say(s, "I can open the video here, or show the code directly from GitHub. The final report and trial data are in the same Phase 4 folder.", y=6.12, h=.67)
 
     # 13 questions
-    s = base("Likely questions: short answers I can read", 13)
+    s = base("Technical discussion and conclusion", 13)
     card(s, .57, 1.42, 5.9, 1.92, "Did the EKF control the robot?",
          "No. drive_speed sends a fixed straight velocity. The EKF estimates the path afterward from recorded events.")
     card(s, 6.78, 1.42, 5.98, 1.92, "Why use an EKF?",
@@ -300,8 +300,7 @@ def deck():
     say(s, "My key conclusion is that the implementation runs and is testable, but these settings did not improve final-position accuracy.", y=6.13, h=.65)
 
     # Optional appendix for equation questions. Skip during a short talk.
-    s = base("Backup: the Jacobians and noise values", 14,
-             "Use this slide only if the professor asks for the matrix details")
+    s = base("Jacobian matrices and noise assumptions", 14)
     box(s, .57, 1.48, 6.08, 3.95, NAVY)
     txt(s, .84, 1.74, 5.5, 3.25,
         "Motion Jacobian F:\n[1   0   −sinθ·Δf − cosθ·Δl]\n[0   1    cosθ·Δf − sinθ·Δl]\n[0   0                     1]\n\nP⁻ = F P Fᵀ + Q", 17.8, WHITE)
