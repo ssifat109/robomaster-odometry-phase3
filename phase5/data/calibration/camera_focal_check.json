@@ -1,0 +1,10 @@
+{
+  "camera_to_tag_m": 0.85,
+  "black_square_m": 0.14,
+  "frames": 30,
+  "median_width_px": 101.04456208691114,
+  "median_height_px": 98.04079934095691,
+  "alpha_median_px": 613.4848412419605,
+  "alpha_std_px": 1.4872126444729528,
+  "note": "Independent single-tag size check; perspective tilt and lens distortion can bias the estimate."
+}

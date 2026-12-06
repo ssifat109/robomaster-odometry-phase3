@@ -1,0 +1,14 @@
+{
+  "sigma_relative_bearing_rad": 0.0015626669197492764,
+  "sigma_range_m": 0.02,
+  "sigma_travel_m": 0.011055621496174058,
+  "range_bias_m": 0.0,
+  "range_source": "manual_tape_fallback",
+  "range_bias_by_tape_distance_m": {},
+  "travel_tape_minus_odometry_m": [
+    -0.017229999999999968,
+    -0.006349999999999967,
+    -0.005429999999999935
+  ],
+  "notes": "Manual tape fallback does not fulfill the non-camera sensor requirement."
+}

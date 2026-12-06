@@ -1,0 +1,4 @@
+numpy>=2.0
+matplotlib>=3.8
+opencv-contrib-python>=4.7
+imageio-ffmpeg>=0.8

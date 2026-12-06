@@ -1,0 +1,5 @@
+numpy>=2.0
+matplotlib>=3.8
+opencv-contrib-python>=4.7
+av>=12
+robomaster @ git+https://github.com/dji-sdk/RoboMaster-SDK.git

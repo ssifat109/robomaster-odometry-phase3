@@ -1,0 +1,5 @@
+@echo off
+cd /d "%~dp0"
+if exist .venv-win\Scripts\python.exe (set "PY=.venv-win\Scripts\python.exe") else (set "PY=%LOCALAPPDATA%\Python\bin\python.exe")
+"%PY%" calibrate.py
+pause

@@ -1,0 +1,11 @@
+.venv/
+.venv-win/
+__pycache__/
+*.pyc
+*.mp4
+results/video/*thumbnail*.png
+results/video/
+results/phase5_report*.md
+output/pdf/
+tmp/
+vendor/

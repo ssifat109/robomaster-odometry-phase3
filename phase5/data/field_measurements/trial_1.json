@@ -1,0 +1,1 @@
+{"trial":"trial_1","start_camera_to_tag1_m":1.70,"final_camera_to_tag1_tape_m":0.84,"odometry_travel_m":0.87563,"expected_final_from_odometry_m":0.82437,"residual_m":0.01563,"range_source":"manual_tape_fallback"}

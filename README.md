@@ -79,3 +79,8 @@ simulations as Phase 3 data.
 The Phase 4 bearing-aided EKF localization project, report, figures, source code, trial data, cover artwork, and robot-camera videos for analyzed trials 06–13 are available in [phase4/](phase4/). The Phase 4 analysis uses eight fixed-start trials and reports its calibration assumptions and limitations.
 
 The Phase 4 demonstration combines all trial attempts in one side-by-side phone and robot-camera video: https://youtube.com/shorts/OIwx5EAHnV4
+
+
+## Phase 5 extension
+
+Phase 5 source code, the worked-example test, calibration and trial data, summary, and map plots are in [phase5/](phase5/). Video files and thumbnail artwork are not stored in GitHub. The demonstration video is on [YouTube](https://youtu.be/AscSrpfpug8). The final Phase 5 report will be added after its final revision. This run used a tape-measured range because the RoboMaster had no non-camera range sensor; the report will explain that limitation.
