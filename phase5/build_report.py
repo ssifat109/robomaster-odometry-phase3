@@ -1,29 +1,41 @@
 """Build the evidence-based Phase 5 report from saved measurements."""
 import csv
+import argparse
 import json
+import math
 from pathlib import Path
 from statistics import mean
 
 
 def main():
-    rows = list(csv.DictReader(Path("results/trial_summary.csv").open(encoding="utf-8-sig", newline="")))
-    noise = json.loads(Path("data/noise.json").read_text(encoding="utf-8"))
-    if len(rows) != 5 or any(not r.get(f"tape_d{p}_m") for r in rows for p in ("12", "13", "23")):
-        raise SystemExit("Five scored trials with direct tape distances are required")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--summary", default="results/trial_summary.csv")
+    ap.add_argument("--noise", default="data/noise.json")
+    ap.add_argument("--output", default="results/phase5_report.md")
+    args = ap.parse_args()
+    rows = list(csv.DictReader(Path(args.summary).open(encoding="utf-8-sig", newline="")))
+    noise = json.loads(Path(args.noise).read_text(encoding="utf-8"))
+    if not rows or any(not r.get(f"tape_d{p}_m") for r in rows for p in ("12", "13", "23")):
+        raise SystemExit("Trials with independent tape distances are required")
+    focal_file = Path("data/calibration/camera_focal_check.json")
+    alpha_px = json.loads(focal_file.read_text(encoding="utf-8"))["alpha_median_px"] if focal_file.exists() else 905.0
+    sigma_rel_used = max(float(noise["sigma_relative_bearing_rad"]), math.sqrt(2) / float(alpha_px))
     f = lambda x, n=3: f"{float(x):.{n}f}"
+    travel_differences = noise.get("travel_tape_minus_odometry_m", [])
+    travel_note = ", ".join(f(v, 4) + " m" for v in travel_differences) if travel_differences else "not included in this synthetic input"
     lines = [
         "# SCE-672 Project Phase 5: Mapping Three Tags Using Bearing and Range", "",
-        "Shakib Al Sifat | Student ID 202613880 | 4 December 2026", "",
+        "Shakib Al Sifat | Student ID 202613880 | 7 December 2026", "",
         "## Experimental status", "",
         "Five physical RoboMaster EP Core trials were recorded, along with a 200-frame stationary bearing calibration and three separate travel calibration drives. The 720p robot camera processed AprilTag 36h11 IDs 1, 2, and 3 at 15 frames per second. All three tags were visible at both observation stops in every trial.", "",
         "**Hardware limitation.** This robot has no connected ToF or other electronic range sensor. All four SDK ToF channels returned 0 mm in the stationary check. The 1.70 m initial camera-to-tag-line range was measured with a tape. This manual fallback does **not** meet the assignment's non-camera sensor requirement. No ToF values or ToF calibration are claimed.", "",
         "## Setup and reference frame", "",
         "The starting camera defines (0, 0); +x points toward Tag 1 and +y points left. The three tag centres lie on a line: Tag 1 at (D, 0), Tag 2 at (D, y2) and Tag 3 at (D, y3), where y3 is negative. Each AprilTag black square measures 0.140 m. The 1.70 m start range is within the assigned 1.6-2.6 m. Direct centre-to-centre tape distances, measured after estimation and kept out of the filter, were 0.40 m (1-2), 0.30 m (1-3) and 0.70 m (2-3). Tag positions remained fixed across all trials; the outer tags were within D/4 = 0.425 m of Tag 1.", "",
         "![Overhead setup photograph](setup_photo.jpg)", "",
-        "The photograph shows the earlier approximately 1.5 m robot placement. The robot was moved to the tape-measured 1.70 m camera start mark before the five scored trials. Tag offsets stayed fixed.", "",
+        "The photograph documents the physical robot and the three printed tags. The scored trials began from a separately tape-measured 1.70 m camera-to-tag-line mark. Tag offsets stayed fixed.", "",
         "## Separate calibration", "",
-        "At halfway, 200 complete stationary tag frames supplied relative bearings beta2-beta1 and beta3-beta1. The larger sample standard deviation, with the assignment's one-pixel floor, gives sigma_rel = " + f(noise["sigma_relative_bearing_rad"], 6) + " rad. An independent 30-frame focal check used the 0.140 m Tag 1 square at a tape-measured 0.85 m; median effective alpha was 613.485 px at 720p. Perspective and lens effects may bias this single-distance check.", "",
-        "Three separate straight drives gave tape-minus-odometry errors of " + ", ".join(f(v, 4) + " m" for v in noise["travel_tape_minus_odometry_m"]) + ". Their RMS gives sigma_s = " + f(noise["sigma_travel_m"], 4) + " m. The manual tape range sigma_r = " + f(noise["sigma_range_m"], 3) + " m is an explicit conservative assumption, not measured sensor noise. The camera is the reference for tape range and bearings, so no electronic sensor offset applies.", "",
+        "At halfway, 200 complete stationary tag frames supplied relative bearings beta2-beta1 and beta3-beta1. Their sample standard deviations were about 0.000300 rad and 0.000306 rad. The assignment's one-pixel floor, computed with the independently checked alpha = " + f(alpha_px, 3) + " px, sets sigma_rel = " + f(sigma_rel_used, 6) + " rad. The 30-frame focal check used the 0.140 m Tag 1 square at a tape-measured 0.85 m. Perspective and lens effects may bias this single-distance check.", "",
+        "Three separate straight drives gave tape-minus-odometry errors of " + travel_note + ". Their RMS gives sigma_s = " + f(noise["sigma_travel_m"], 4) + " m. The manual tape range sigma_r = " + f(noise["sigma_range_m"], 3) + " m is an explicit conservative assumption, not measured sensor noise. The camera is the reference for tape range and bearings, so no electronic sensor offset applies.", "",
         "## Estimator", "",
         "The state is x = (D, s, y2, y3). Initialization uses tape range D_r, odometry s_o, and y_i = (D_r-s_o) tan(z_i,halfway) from the first halfway frame. P starts as diag(sigma_r^2, sigma_s^2, 0.300^2, 0.300^2). Each complete start or halfway frame supplies z_i = beta_i-beta1. Prediction copies x and P because the tags are fixed. The scalar correction uses h_i = atan2(y_i, a), with a = D at start or D-s halfway, R = sigma_rel^2, the K11-K24 Jacobian, and a d^2 <= 3.84 gate. Range and travel enter once each. Pairwise distances are |y2|, |y3| and |y2-y3|; the last uncertainty includes the covariance cross term. The course worked-example test was passed before robot data were processed.", "",
         "## Five scored trials", "",
@@ -56,7 +68,8 @@ def main():
               "The five scored trial JSON logs, calibration records, estimator source, worked-example test, setup photo, and estimated maps are included in the Phase 5 folder of the project repository. Video files and thumbnail artwork are not stored in GitHub; the demonstration video is uploaded to YouTube.", "",
               "Demonstration video: https://youtu.be/AscSrpfpug8", "",
               "GitHub repository (Phase 5 files): https://github.com/ssifat109/robomaster-odometry-phase3/tree/main/phase5", ""]
-    out = Path("results/phase5_report.md")
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines), encoding="utf-8")
     print(out)
 

@@ -83,4 +83,4 @@ The Phase 4 demonstration combines all trial attempts in one side-by-side phone 
 
 ## Phase 5 extension
 
-Phase 5 source code, the worked-example test, calibration and trial data, summary, and map plots are in [phase5/](phase5/). Video files and thumbnail artwork are not stored in GitHub. The demonstration video is on [YouTube](https://youtu.be/AscSrpfpug8). The final Phase 5 report will be added after its final revision. This run used a tape-measured range because the RoboMaster had no non-camera range sensor; the report will explain that limitation.
+Phase 5 source code, the worked-example test, calibration and trial data, summary, map plots, and final report are in [phase5/](phase5/). The [LaTeX source](phase5/phase5_report.tex) and [compiled PDF](phase5/output/pdf/SCE672_Phase5_Report.pdf) are included. Video files and thumbnail artwork are not stored in GitHub. The demonstration video is on [YouTube](https://youtu.be/AscSrpfpug8). This run used a tape-measured range because the RoboMaster had no non-camera range sensor; the report documents that requirement as unmet.

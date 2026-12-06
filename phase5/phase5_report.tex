@@ -1,0 +1,455 @@
+\documentclass[10pt,a4paper]{report}
+
+\usepackage[landscape,margin=15mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{xurl}
+\usepackage{placeins}
+
+\graphicspath{{results/}{results/report_figures/}}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!60!black,citecolor=blue!50!black,
+  pdftitle={SCE-672 Project Phase 5: Three-Tag Bearing-Aided Mapping},
+  pdfauthor={Shakib Al Sifat}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\LTleft}{0pt}
+\setlength{\LTright}{0pt}
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=*}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{SCE-672 Advanced Robotics}
+\rhead{Project Phase 5}
+\cfoot{\thepage}
+
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\m}{\,\mathrm{m}}
+\newcommand{\rad}{\,\mathrm{rad}}
+\newcommand{\wrap}{\operatorname{wrap}}
+\newcommand{\RMS}{\operatorname{RMS}}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{12mm}
+{\Large King Fahd University of Petroleum and Minerals\\[2mm]
+Department of Systems Engineering\par}
+\vspace{15mm}
+{\large SCE-672 \textbar{} Advanced Robotics\par}
+\vspace{13mm}
+{\Huge\bfseries Project Phase 5\par}
+\vspace{4mm}
+{\LARGE Mapping Three Tags Using Bearing and Range\par}
+\vspace{6mm}
+{\large Bearing-aided scalar Kalman estimation with five RoboMaster trials\par}
+\vfill
+\begin{tabular}{rl}
+\textbf{Student:} & Shakib Al Sifat \\
+\textbf{Student ID:} & 202613880 \\
+\textbf{Instructor:} & Professor Aamer Iqbal Bhatti \\
+\textbf{Report date:} & 7 December 2026 \\
+\textbf{Robot:} & RoboMaster EP Core \\
+\end{tabular}
+\vfill
+\begin{minipage}{0.86\textwidth}\small
+\textbf{Experimental qualification.} I completed five physical trials, a stationary bearing calibration, three separate odometry calibration drives, and the estimator implementation and worked-example check. The robot had no installed non-camera range sensor. The initial range was therefore tape-measured; this does not satisfy the assignment's non-camera range-sensor requirement. I state this limitation wherever the range input is discussed.
+\end{minipage}
+\vspace{10mm}
+\end{titlepage}
+
+\pagenumbering{roman}
+\begin{abstract}
+I implemented a four-state scalar Kalman estimator for the positions of three fixed AprilTag 36h11 markers using relative bearings from the RoboMaster camera at the start and halfway points. The state is $(D,s,y_2,y_3)$, where $D$ is the starting camera-to-tag-line distance, $s$ is odometry travel, and $y_2,y_3$ are the side-tag offsets from Tag 1. The tags were printed at a 140 mm black-square size. I recorded five trials at 15 frames/s with all three tags visible at both observation stops.
+
+The measured tag separations were 0.400 m, 0.300 m, and 0.700 m for pairs 1--2, 1--3, and 2--3. Across five trials the corresponding mean absolute errors were 0.0194 m, 0.0183 m, and 0.0376 m. All fifteen signed errors were positive. This consistent bias, together with a non-rigid paper-tag arrangement and a single-distance focal check, limits the interpretation of the narrow filter covariance intervals.
+
+The assignment requires an initial range from a non-camera sensor. No ToF or other electronic range sensor was installed; all four SDK ToF channels returned 0 mm. I used a tape measure from the camera reference point, with an explicitly assumed $\sigma_r=0.020$ m, and did not claim a sensor calibration. The result is a complete record of the experiment and estimator, but the non-camera range requirement remains unmet.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Objective and experimental status}
+The objective was to detect Tags 1, 2, and 3 from the fixed forward-facing camera, move the robot straight toward Tag 1 by half of the starting range using odometry, estimate the three tag locations and all three pairwise distances, and compare the estimates with independent tape measurements. The algorithm never receives the tag-to-tag tape distances; they are loaded after estimation for scoring.
+
+The experiment was completed on the same fixed tag layout for five scored trials. At each trial, the robot captured a start burst, drove forward under odometry control, and captured a halfway burst. The camera/command/phone demonstration and trial maps were assembled into a 67-second video. The final report's video is linked in Chapter~\ref{ch:submission}.
+
+\begin{quote}\small
+\textbf{Important limitation.} A tape measure is not a non-camera distance sensor. Since no ToF module was installed, the required electronic range measurement and the three-distance, 50-sample range calibration could not be performed. The reported 1.700 m is a tape measurement from the camera lens reference, not a ToF reading. The scored map therefore tests the bearing/odometry estimator with a manually measured range prior; it does not demonstrate performance against a calibrated ToF sensor.
+\end{quote}
+
+\chapter{Physical setup and reference frame}
+\section{Tag layout and coordinate frame}
+I define the starting camera optical centre as the origin. The $+x$ axis points from the camera toward Tag 1, and $+y$ points to the robot's left. The tag centres are modelled as
+\begin{equation}
+  \mathbf{p}_1=(D,0),\qquad
+  \mathbf{p}_2=(D,y_2),\qquad
+  \mathbf{p}_3=(D,y_3),\qquad y_2>0,\;y_3<0.
+  \label{eq:geometry}
+\end{equation}
+For this setup, Tag 2 was placed 0.400 m left of Tag 1 and Tag 3 was placed 0.300 m right of Tag 1. The measured centre-to-centre Tag 2--Tag 3 separation was 0.700 m. Each AprilTag 36h11 black square measured 0.140 m. The measured start range was $D_r=1.700$ m, inside the handout's 1.6--2.6 m range. The outer-tag offsets, 0.400 m and 0.300 m, are within $D_r/4=0.425$ m.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.88\textwidth]{tag_geometry.png}
+  \caption{Plan-view model used by the estimator. The halfway marker is the nominal 0.85 m odometry target; actual travel is logged per trial.}
+  \label{fig:geometry}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.56\textheight,keepaspectratio]{setup_photo.jpg}
+  \caption{My physical setup with the three printed 140 mm AprilTags and RoboMaster. This is a setup photograph, not a surveyed rigid board. The trial start distance was measured separately as 1.700 m from the camera to the Tag 1 line. The individual paper supports and slight tag tilt mean that exact coplanarity, collinearity, and squareness are modelling assumptions rather than verified construction tolerances.}
+  \label{fig:setup}
+\end{figure}
+
+\section{Reference points and range}
+The assignment's sensor-offset relationship is
+\begin{equation}
+  D_r = r + \Delta x - b_r,
+  \label{eq:range}
+\end{equation}
+where $r$ is the sensor reading, $\Delta x$ is sensor position ahead of the camera, and $b_r$ is a calibrated range bias. In my experiment there was no electronic sensor: I used the tape measure directly from the camera reference, so the effective reference correction was $\Delta x=0$ and no electronic bias $b_r$ was estimated. I set $D_r=1.700$ m and used a conservative assumed $\sigma_r=0.020$ m. This assumed uncertainty is not an empirical sensor-noise measurement.
+
+\section{Recorded trial acquisition}
+The camera stream was 720p. The detector processed at 15 frames/s, following the TA's recommendation. A complete frame contained all three marker IDs. The trial logs stored 90--96 complete start frames and 91--93 complete halfway frames per trial. The physical setup stayed fixed. The requested stop was half of the measured start distance, $1.700/2=0.850$ m; the actual odometry distances are listed in Table~\ref{tab:acquisition}.
+
+\begin{table}[H]
+\centering\small
+\caption{Trial inputs, recorded complete frames, and independent halfway-distance checks.}
+\label{tab:acquisition}
+\begin{tabular}{lrrrrrr}
+\toprule
+Trial & Start frames & Halfway frames & Bearing updates & $D_r$ (m) & $s_o$ (m) & Final tape range (m)\\
+\midrule
+1 & 93 & 92 & 370 & 1.700 & 0.87563 & 0.84\\
+2 & 92 & 91 & 366 & 1.700 & 0.87447 & 0.83\\
+3 & 90 & 92 & 364 & 1.700 & 0.86944 & 0.84\\
+4 & 96 & 93 & 378 & 1.700 & 0.86646 & 0.84\\
+5 & 92 & 93 & 370 & 1.700 & 0.86666 & 0.83\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{Camera model and separate calibration}
+\section{Bearing conversion}
+Let $u_i$ be the horizontal pixel coordinate of the detected centre of marker $i$. For a 1280-pixel-wide image, $u_0=640$ is the image centre. The signed bearing convention used by the code is
+\begin{equation}
+  \beta_i=\operatorname{atan2}(u_0-u_i,\alpha),\qquad
+  z_i=\wrap(\beta_i-\beta_1),\quad i\in\{2,3\},
+  \label{eq:bearing}
+\end{equation}
+so a marker to the image's left has a positive bearing. The detector subtracts angles, not pixel columns, so common camera-heading offset cancels in $z_i$.
+
+The course handout provides a nominal horizontal scale $\alpha=905$ px at 720p. I performed a separate 30-frame check using Tag 1's known 0.140 m black-square width at a tape-measured camera distance of 0.850 m. The median apparent width was 101.045 px, giving
+\begin{equation}
+  \alpha_{\mathrm{eff}}=\frac{w_{\mathrm{px}}D}{L}
+   =\frac{101.045\times0.850}{0.140}=613.485\;\mathrm{px}.
+  \label{eq:focal}
+\end{equation}
+I used this measured value in the trial logs. It is a single-distance effective scale, not a full intrinsic/lens calibration, and perspective tilt or lens distortion can bias it. The value differs materially from the course's nominal 905 px and is a likely source of systematic map-scale error; the results should be interpreted with this caveat.
+
+\section{Bearing noise}
+I logged 200 stationary complete frames at the halfway position. The sample standard deviations of $z_2$ and $z_3$ were 0.000300 rad and 0.000306 rad. The handout's one-pixel floor is applied to the larger sample spread:
+\begin{align}
+  \sigma_{\mathrm{rel}}&=\max\left(s_{z_2},s_{z_3},\frac{\sqrt{2}}{\alpha_{\mathrm{eff}}}\right)
+   =\frac{\sqrt{2}}{613.485}=0.002305\;\mathrm{rad},\\
+  R&=\sigma_{\mathrm{rel}}^2=5.3140\times10^{-6}\;\mathrm{rad}^2.
+  \label{eq:bearingnoise}
+\end{align}
+The raw frame variation is far below the pixel quantization floor. Frames are consecutive and correlated, so 200 samples do not imply 200 statistically independent observations.
+
+\section{Travel noise}
+Three separate straight drives were calibrated independently of the five scored trials. For drive $j$, I computed $\delta_j=s_{\mathrm{tape},j}-s_{\mathrm{odom},j}$. The handout defines the RMS travel uncertainty as
+\begin{equation}
+  \sigma_s=\sqrt{\frac{1}{3}\sum_{j=1}^{3}\delta_j^2}=0.011056\;\mathrm{m}.
+  \label{eq:sigma_s}
+\end{equation}
+\begin{table}[H]
+\centering\small
+\caption{Separate odometry calibration drives. Negative error indicates odometry exceeded the tape distance.}
+\label{tab:travel-cal}
+\begin{tabular}{lrrr}
+\toprule
+Drive & Tape travel (m) & Odometry (m) & $s_{\mathrm{tape}}-s_{\mathrm{odom}}$ (m)\\
+\midrule
+1 & 0.85000 & 0.86723 & -0.01723\\
+2 & 0.86000 & 0.86635 & -0.00635\\
+3 & 0.86000 & 0.86543 & -0.00543\\
+\midrule
+RMS uncertainty & \multicolumn{3}{r}{$\sigma_s=0.011056$ m}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Range-noise limitation}
+No ToF module was installed. In the stationary check, all four SDK range channels returned 0 mm. The three-distance, 50-readings-per-distance range calibration in the handout was therefore not performed. The estimator's $\sigma_r=0.020$ m is a conservative manual-tape assumption only; no electronic range bias, range variance, or sensor-to-camera offset is claimed.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{calibration.png}
+  \caption{Separate calibration evidence: 200 relative-bearing samples and the three independent travel errors. The dashed lines in the lower panel mark $\pm\sigma_s$.}
+  \label{fig:calibration}
+\end{figure}
+
+\chapter{Estimator}
+\section{State, initialization, and prediction}
+The four-state vector and covariance are
+\begin{equation}
+  \mathbf{x}=\begin{bmatrix}D&s&y_2&y_3\end{bmatrix}^{\mathsf T},\qquad
+  P=\operatorname{Cov}(\mathbf{x}).
+\end{equation}
+For each trial, the initial range and odometry are used once: $D_0=D_r$ and $s_0=s_o$. The initial side-tag estimates use the first halfway relative bearings:
+\begin{equation}
+  y_{i,0}=(D_r-s_o)\tan z_{i,\mathrm{half},1},\quad i=2,3.
+  \label{eq:init}
+\end{equation}
+The initial covariance is
+\begin{equation}
+  P_0=\operatorname{diag}(\sigma_r^2,\sigma_s^2,0.300^2,0.300^2)\;\mathrm{m}^2,
+  \label{eq:P0}
+\end{equation}
+where $0.300$ m is the deliberately loose standard deviation for each initial side-tag guess. The tag map is static after the drive; the prediction step is $\bar{\mathbf{x}}=\mathbf{x}$ and $\bar P=P$ with no process-noise term ($Q=0$).
+
+\section{Scalar relative-bearing update}
+For tag $i\in\{2,3\}$, the depth from the current camera viewpoint to the tag line is
+\begin{equation}
+  a=\begin{cases}D,&\text{start viewpoint},\\D-s,&\text{halfway viewpoint},\end{cases}\qquad
+  h_i(\mathbf{x})=\operatorname{atan2}(y_i,a).
+  \label{eq:measurement}
+\end{equation}
+The wrapped innovation and Jacobian row are
+\begin{align}
+  e&=\wrap(z_i-h_i),\qquad q=a^2+y_i^2,\\
+  H&=\begin{bmatrix}-y_i/q & H_s & 0 & 0\end{bmatrix},\\
+  H_s&=\begin{cases}0,&\text{start},\\y_i/q,&\text{halfway},\end{cases}
+  \label{eq:jacobian}
+\end{align}
+with the active side-tag component $H_{y_i}=a/q$ and the other side-tag component zero. For each scalar measurement the code computes
+\begin{align}
+  g&=\bar P H^{\mathsf T},& S&=H g+R,& d^2&=e^2/S.
+  \label{eq:innovation}
+\end{align}
+The measurement is rejected if $d^2>3.84$ (the 95\% one-dimensional gate). Otherwise
+\begin{align}
+  K&=g/S,& \mathbf{x}^{+}&=\bar{\mathbf{x}}+Ke,&
+  P^{+}&=\bar P-\frac{gg^{\mathsf T}}{S}.
+  \label{eq:update}
+\end{align}
+The implementation symmetrizes $P^+$ against floating-point roundoff. It processes each complete start and halfway frame, with one scalar update for Tag 2 and one for Tag 3. The tape pair distances are never used in the update.
+
+\section{Pairwise distances and uncertainty}
+After all bearing updates, the estimates are
+\begin{align}
+  d_{12}&=|y_2|,& d_{13}&=|y_3|,& d_{23}&=|y_2-y_3|.
+  \label{eq:pairs}
+\end{align}
+The covariance-based pair-distance standard deviations are
+\begin{align}
+  \sigma_{12}&=\sqrt{P_{y_2y_2}},&
+  \sigma_{13}&=\sqrt{P_{y_3y_3}},\\
+  \sigma_{23}&=\sqrt{P_{y_2y_2}+P_{y_3y_3}-2P_{y_2y_3}}.
+  \label{eq:pair-sigma}
+\end{align}
+The $P_{y_2y_3}$ cross term is retained because both side offsets share scale uncertainty. For each tag, the map figure plots a nominal 95\% covariance ellipse in the $(D,y_i)$ plane. Its semiaxes are
+\begin{equation}
+  a_{95}=2.448\sqrt{\lambda_1},\qquad b_{95}=2.448\sqrt{\lambda_2},
+  \label{eq:ellipse}
+\end{equation}
+where $\lambda_1,\lambda_2$ are eigenvalues of that tag's $2\times2$ covariance block. These are nominal filter ellipses; systematic errors and correlated frames are not captured by them.
+
+\chapter{Five-trial results}
+\section{Estimated state and filter diagnostics}
+Table~\ref{tab:states} reports the initial range and odometry priors, posterior state, accepted/rejected scalar updates, and mean accepted normalized innovation. The posterior corrections are relative to $D_r=1.700$ m and each trial's own odometry reading.
+
+\begin{table}[H]\centering\small
+\caption{Five scored trial state estimates. Distances and offsets are in metres.}\label{tab:states}
+\begin{tabularx}{\textwidth}{@{}c*{8}{>{\centering\arraybackslash}X}@{}}
+\toprule Trial & $D_r$ & $s_o$ & $D$ & $s$ & $y_2$ & $y_3$ & Acc./rej. & Mean $d^2$\\
+\midrule
+1 & 1.700 & 0.876 & 1.700 & 0.876 & +0.416 & -0.316 & 186/184 & 0.033\\
+2 & 1.700 & 0.874 & 1.721 & 0.861 & +0.422 & -0.320 & 275/91 & 0.047\\
+3 & 1.700 & 0.869 & 1.700 & 0.869 & +0.413 & -0.315 & 180/184 & 0.048\\
+4 & 1.700 & 0.866 & 1.730 & 0.847 & +0.424 & -0.320 & 276/102 & 0.064\\
+5 & 1.700 & 0.867 & 1.728 & 0.848 & +0.421 & -0.321 & 277/93 & 0.064\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The posterior $D$ correction ranged from approximately 0 to +0.0303 m. The posterior $s$ correction ranged from 0 to -0.0199 m. Trials 1 and 3 had nearly zero state correction, while the other trials shifted both scale-related priors. Mean accepted $d^2$ values (0.033--0.064) are well below 1. This does not by itself show that uncertainty is calibrated: consecutive stationary frames are correlated, and all pairwise tape errors below share a positive sign.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.74\textwidth]{state_corrections.png}
+  \caption{Posterior shifts in the map depth and travel relative to their range/odometry priors.}
+  \label{fig:corrections}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.74\textwidth]{filter_diagnostics.png}
+  \caption{Accepted and rejected bearing updates and the mean accepted $d^2$ for each trial.}
+  \label{fig:diagnostics}
+\end{figure}
+
+\section{Pairwise distance estimates and independent score}
+I measured the three tag-centre separations by tape after estimation: 0.400 m for Tags 1--2, 0.300 m for Tags 1--3, and 0.700 m for Tags 2--3. Table~\ref{tab:pair-errors} lists each trial estimate, the covariance-based $1\sigma$, independent tape value, and signed error $e=d_{\mathrm{estimate}}-d_{\mathrm{tape}}$.
+
+\begin{table}[H]\centering\small
+\caption{Trial-by-trial pair-distance estimates and signed tape errors.}\label{tab:pair-errors}
+\begin{tabularx}{0.82\textwidth}{@{}c c *{4}{>{\centering\arraybackslash}X}@{}}
+\toprule Trial & Pair & Estimate (m) & $1\sigma$ (m) & Tape (m) & Signed error (m)\\
+\midrule
+1 & 1--2 & 0.4165 & 0.0049 & 0.400 & +0.0165\\
+1 & 1--3 & 0.3157 & 0.0037 & 0.300 & +0.0157\\
+1 & 2--3 & 0.7322 & 0.0086 & 0.700 & +0.0322\\
+2 & 1--2 & 0.4221 & 0.0037 & 0.400 & +0.0221\\
+2 & 1--3 & 0.3195 & 0.0028 & 0.300 & +0.0195\\
+2 & 2--3 & 0.7416 & 0.0064 & 0.700 & +0.0416\\
+3 & 1--2 & 0.4133 & 0.0049 & 0.400 & +0.0133\\
+3 & 1--3 & 0.3151 & 0.0037 & 0.300 & +0.0151\\
+3 & 2--3 & 0.7284 & 0.0086 & 0.700 & +0.0284\\
+4 & 1--2 & 0.4239 & 0.0037 & 0.400 & +0.0239\\
+4 & 1--3 & 0.3204 & 0.0028 & 0.300 & +0.0204\\
+4 & 2--3 & 0.7443 & 0.0065 & 0.700 & +0.0443\\
+5 & 1--2 & 0.4211 & 0.0037 & 0.400 & +0.0211\\
+5 & 1--3 & 0.3206 & 0.0028 & 0.300 & +0.0206\\
+5 & 2--3 & 0.7417 & 0.0065 & 0.700 & +0.0417\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Error summary across five trials. The signed range is min-to-max estimate-minus-tape error.}
+\label{tab:error-summary}
+\begin{tabular}{lrrr}
+\toprule Pair & Mean absolute error (m) & Mean signed error (m) & Signed range (m)\\
+\midrule
+1--2 & 0.0194 & +0.0194 & +0.0133 to +0.0239\\
+1--3 & 0.0183 & +0.0183 & +0.0151 to +0.0206\\
+2--3 & 0.0376 & +0.0376 & +0.0284 to +0.0443\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All fifteen pair-distance errors were positive. This common direction suggests scale or geometric bias rather than zero-mean frame noise. The Tag 2--Tag 3 distance has the largest absolute error, as expected when errors in the two side offsets combine. The one-sigma covariance bars in Figure~\ref{fig:pair-distance} are much narrower than the observed biases and should not be read as total experimental accuracy.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.97\textwidth]{pair_distances.png}
+  \caption{Pair-distance estimates with covariance-based $1\sigma$ bars and the independently measured tape references.}
+  \label{fig:pair-distance}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{pair_errors.png}
+  \caption{Signed errors for all pairs and trials. The errors share a positive sign.}
+  \label{fig:pair-error-chart}
+\end{figure}
+
+\section{Halfway-stop comparison}
+The independent tape measurement after each stop was not passed to the filter. The expected remaining distance from the odometry path is $D_r-s_o$. The residual is $r_f-(D_r-s_o)$, where $r_f$ is the final tape measurement.
+\begin{table}[H]
+\centering\small
+\caption{Independent camera-to-tag-line tape check at the halfway stop.}
+\label{tab:halfway}
+\begin{tabular}{lrrr}
+\toprule Trial & Final tape $r_f$ (m) & $D_r-s_o$ (m) & Residual (m)\\
+\midrule
+1 & 0.840 & 0.82437 & +0.01563\\
+2 & 0.830 & 0.82553 & +0.00447\\
+3 & 0.840 & 0.83056 & +0.00944\\
+4 & 0.840 & 0.83354 & +0.00646\\
+5 & 0.830 & 0.83334 & -0.00334\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Per-trial estimated maps}
+Each map shows the starting camera, halfway camera, three estimated tag centres, and the nominal 95\% covariance ellipses. The coordinate axes and tag positions are in metres. The map model places all tags at common depth $D$ by the collinearity assumption.
+
+\clearpage
+\begin{figure}[p]\centering\includegraphics[width=0.89\textwidth,height=0.78\textheight,keepaspectratio]{trial_1_estimate.png}\caption{Estimated three-tag map for Trial 1.}\label{fig:map1}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.89\textwidth,height=0.78\textheight,keepaspectratio]{trial_2_estimate.png}\caption{Estimated three-tag map for Trial 2.}\label{fig:map2}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.89\textwidth,height=0.78\textheight,keepaspectratio]{trial_3_estimate.png}\caption{Estimated three-tag map for Trial 3.}\label{fig:map3}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.89\textwidth,height=0.78\textheight,keepaspectratio]{trial_4_estimate.png}\caption{Estimated three-tag map for Trial 4.}\label{fig:map4}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=0.89\textwidth,height=0.78\textheight,keepaspectratio]{trial_5_estimate.png}\caption{Estimated three-tag map for Trial 5.}\label{fig:map5}\end{figure}
+\clearpage
+
+\chapter{Discussion and limitations}
+\section{What the bearing data establish}
+Bearings from two robot positions constrain the ratio between tag-line depth, travel, and the side-tag offsets. They do not determine absolute arena scale alone. In this implementation, $D_r$ and $s_o$ establish the scale prior, while the two-view relative bearings jointly adjust $D$, $s$, $y_2$, and $y_3$. The same pairwise tape measurements are only used after estimates are produced to score the result.
+
+\section{Systematic error and model assumptions}
+The positive errors in every trial indicate a common scale/geometric bias. The independently measured focal scale of 613.485 px came from one tag size at one tape distance. A small perspective tilt, lens distortion, tag print-size error, or the chosen marker centre can alter it. The nominal course value was 905 px, so calibration acceptance should be discussed with the TA before interpreting the current map as a course-calibrated range result.
+
+The estimator assumes the three tag centres share one depth and are collinear on a line perpendicular to the travel direction. The physical tags were separate paper prints on individual supports, not a single rigid surveyed board. Their orientation and exact centreline alignment were not measured with a square or laser. A tag line skewed from perpendicular, a camera-heading change, or lateral drift between start and halfway can violate the measurement model. These sources can cause systematic offsets that the covariance matrix does not represent.
+
+The robot stopped based on odometry travel near half of the 1.700 m tape range. The final tape check differed from $D_r-s_o$ by -0.0033 m to +0.0156 m. This is a useful consistency check, but it does not replace a non-camera start range measurement. The independent travel calibration had signed errors from -0.01723 m to -0.00543 m, and the largest magnitude is larger than the mean absolute error for pairs 1--2 and 1--3.
+
+The average accepted $d^2$ values were 0.033--0.064, well below 1, but each trial rejected 91--184 updates. Stationary frames were collected sequentially at 15 fps, so the bearing updates are correlated. As a result, repeated frames can make the filter covariance small without reducing systematic setup error. The empirical pair-distance errors are therefore more informative about this experiment's accuracy than the nominal 95\% ellipses alone.
+
+\section{Requirements status}
+\begin{table}[H]
+\centering\small
+\caption{Assignment deliverables and this experiment's status.}
+\label{tab:requirements}
+\begin{tabularx}{0.96\textwidth}{p{0.43\textwidth}X}
+\toprule Requirement & Status in this submission\\
+\midrule
+Detect three tags and log start/halfway bearings & Completed for five trials; all three IDs appear in the saved complete frames.\\
+Move straight by half the non-camera initial range using odometry & A straight odometry-controlled move was performed toward a nominal half-distance target. The initial range was tape-measured because the robot had no range sensor.\\
+Estimate tag positions/pair distances with Kalman-based estimator & Implemented and applied to five physical trials; worked-example single update and 100-pass result reproduced.\\
+Three separate bearing/travel calibration exercises & 200-frame bearing calibration and three separate travel runs completed.\\
+Three-distance non-camera range calibration & Not completed: no ToF or other electronic range sensor was installed.\\
+Independent pair-distance scoring & Completed after estimation with a tape measure; truth values were kept out of the filter.\\
+Code and worked-example test in GitHub & Uploaded in the Phase 5 folder of the repository below.\\
+Demonstration video and report link & Video uploaded to YouTube; this report includes the link.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chapter{Conclusion}
+I implemented and applied a bearing-aided scalar Kalman estimator to five RoboMaster runs with three fixed AprilTags. The measured tag-pair distances were estimated with mean absolute errors of 1.94 cm, 1.83 cm, and 3.76 cm for pairs 1--2, 1--3, and 2--3. The five estimated maps, data tables, calibration plots, and filter diagnostics are included here. The common positive errors show that the nominal covariance intervals do not account for all setup and scale error.
+
+The main experimental shortfall is the missing non-camera range sensor. The 1.700 m range was measured by tape and given an assumed 0.020 m standard deviation, so this run cannot be represented as a completed ToF-based measurement or calibration. A repeat with an installed range sensor, surveyed rigid tag board, and independently checked camera scale is needed to meet the full hardware requirements and assess the estimator without this limitation.
+
+\chapter{Submission links and reproducibility}\label{ch:submission}
+\textbf{Demonstration video:} \url{https://youtu.be/AscSrpfpug8}\\
+The 67-second video contains the title card, trials 5 through 1, the phone view, command panel, robot camera, and a two-second map after each trial collage.
+
+\textbf{GitHub repository:} \url{https://github.com/ssifat109/robomaster-odometry-phase3}\\
+\textbf{Phase 5 project folder:} \url{https://github.com/ssifat109/robomaster-odometry-phase3/tree/main/phase5}
+
+The folder contains the estimator source, offline test and worked-example function, calibration records, five raw trial JSON logs, independent field measurements, summary CSV, maps, and setup photo. Video files and thumbnail artwork are kept out of GitHub.
+
+The recorded offline checks passed: two unit tests passed; the worked-example K11--K24 update and the 100-pass convergence check both reported PASS. The relevant commands are
+\begin{verbatim}
+python -m unittest discover -s tests -v
+python worked_example.py
+\end{verbatim}
+
+\chapter*{References}
+\addcontentsline{toc}{chapter}{References}
+\begin{enumerate}[label={[\arabic*]}]
+  \item A. I. Bhatti, ``Project Phase 5: Mapping Three Tags Using Bearing and Range,'' Advanced Robotics (SCE-672), King Fahd University of Petroleum and Minerals, revised 30 November 2026, six-page course handout.
+  \item DJI RoboMaster Python SDK documentation, \url{https://robomaster-dev.readthedocs.io/en/latest/python_sdk/robomaster.html}.
+\end{enumerate}
+
+\end{document}

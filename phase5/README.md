@@ -1,86 +1,57 @@
-# RoboMaster EP Core odometry - Phase 3
+# SCE-672 Phase 5: three tags, bearing and range
 
-This project implements a fixed AprilTag 36h11 ID 3 approach with wheel/chassis
-odometry prediction and camera pose correction. The course brief calls the target
-a QR tag; this implementation uses the AprilTag already prepared in Phase 2.
-The robot stays straight: forward chassis command only, zero lateral and yaw.
+This folder contains the Phase 5 implementation and experiment artifacts. The camera at the start defines `(0,0)`, `+x` forward, and `+y` left. Tag 1 is `(D,0)` and Tags 2/3 are `(D,y2)` and `(D,y3)`. The ToF measures the **flat board** centred on Tag 1, not the marker. `sensor_ahead_camera_m` is positive when the ToF sits ahead of the camera: `D_r = ToF + offset - measured_bias`.
 
-## Current status
+## Before moving the robot
 
-Nine successful physical trials were completed on 10 and 14 November 2026. The
-mean absolute final-distance error was about 2.1 cm; signed errors ranged
-from -3.1 to +2.2 cm. Attempt 7 stopped early on stale camera frames and is
-excluded from the nine target-stop trials. The report and raw results are in
-`output/pdf/phase3_report.pdf`, `report.md`, and `results/`.
-Trial 10 has a tape-measured final distance of 0.65 m and a logged final
-estimate of 0.6216 m. Its camera and synchronized command videos are supplied
-separately to the TA; video files are not stored in this repository.
+1. Mount the photographed 140 mm AprilTag 36h11 IDs 1/2/3 on one straight, flat, matte board. The PDF's suggested centres (+0.600 m and -0.450 m relative to Tag 1) need a board at least 1.2 m wide to include the 14 cm prints; about 1.3 m gives a small margin. Their centres must be collinear; square the board to the path. The broad backing board is essential because the ToF beam measures the board surface, not a 14 cm tag or the floor. Use even indoor light.
+2. Put the robot 1.6-2.6 m from the tag line, facing Tag 1, with Tags 2/3 no farther than `D/4` either side. Confirm all three appear at start and halfway. Keep a clear path.
+3. Measure the signed horizontal ToF-to-camera offset and enter it when prompted. Use the **same** board and sensor geometry in calibration and trials.
+4. Connect the laptop to the EP Core. Default connection is AP as in Phase 4; for STA run the Python command with `--conn-type sta`. Phase 4's SDK connection and video compatibility files are included.
+5. Run `setup_windows.bat` on Windows for offline checks, analysis and report generation; it creates `.venv-win`. On Ubuntu or WSL run `bash setup_ubuntu.sh`, then `source ~/.venvs/robomaster5/bin/activate` before the commands below. The Ubuntu environment lives in the Linux home folder so it cannot conflict with Windows. The DJI SDK's `netifaces` dependency needs Microsoft C++ Build Tools on this Windows PC, so the default Windows setup omits robot-only packages. `setup_robot_windows.bat` is available if you later install those build tools and want to control the robot from Windows.
+6. Run `preflight.bat` or `python preflight.py` **while stationary** at the start and again at the intended halfway position. It must see AprilTag IDs 1/2/3, ToF, and odometry before any drive. The default is OpenCV's AprilTag detector; `--detector dji` is available only if you switch to DJI-compatible markers.
+   The SDK exposes four ToF channels. Preflight prints all four; select the channel physically pointing at the board with `--tof-index 0`, `1`, `2`, or `3` in preflight, calibration and capture. A reading of 0 mm is invalid and must be fixed before moving.
 
-This setup uses the 142 mm printed black square, camera surveys at 0.57 and
-1.50 m, and independent 0.40 and 1.45 m checks. The 0.40 m check had -0.038 m
-error; the chosen target stop is therefore 0.55 m with an 0.08 m early-stop
-guard. The old Phase 2 body transform is not used to compute range. The ToF
-sensors returned zero. `operator_present` is reset to false after the trials.
+## Validate without robot
 
-## Setup and measurement
+Run `check_offline.bat` (Windows) or `python -m unittest discover -s tests -v` followed by `python worked_example.py` in the activated Ubuntu environment. These check the assignment's K11-K24 numerical example, its 100-pass result, the scalar gate, and the synthetic file pipeline. No robot is needed.
 
-1. Print `tags/apriltag3_140mm_A4.pdf` at actual size. Measure the **black square**
-   edge (measured as 0.142 m on this print). Mount the fixed tag perpendicular to the travel
-   direction, with its ID 3 face visible throughout 1.5 m to the stop point.
-2. Mark the centre of the robot's **front bumper**. Measure from that mark to
-   the tag plane for both the initial and final distances. Keep the same floor,
-   arm pose, lighting, tag position, and 1.5 m start for every trial.
-3. Connect the Windows PC to RoboMaster AP Wi-Fi. Run `preflight.bat`. It does
-   not move the robot. Check `results/preflight.json` and the saved frame.
-4. With the arm/camera fixed, independently measure and verify camera-derived
-   ranges at near (0.57 m recorded) and far (1.50 m recorded) distances. The
-   stationary command `python code/phase3.py preflight --known-distance 1.50`
-   saves each survey. Run `python code/fit_range.py` for a candidate camera-axis
-   to bumper-distance map. Check that candidate at an independent third distance
-   near the stop point before copying its scale and offset into the config and
-   marking calibration verified. The 0.40 m independent check produced -0.038 m
-   error; the selected stop is kept above 0.55 m. Confirm continuous ID 3 visibility at the
-   1.5 m start and during a slow manual approach. Confirm the physical stop
-   response and keep an operator beside the robot. Only then set the three
-   verification fields true. Set `operator_present: true` only for attended runs.
-5. Verify `start_distance_m`, `stop_distance_m`, and margins. Place the robot at
-   the same start mark, set `operator_present: true` only while an operator is
-   ready beside it, and run `trial.bat N` with a new trial number.
-   Never reuse a trial number. The robot stops on tag loss, stale odometry,
-   time limit, or the target guard. A non-target stop is not a successful trial.
-6. After each stop, independently measure the bumper-to-tag distance with a
-   tape. Record it in `results/measurements.csv`. Film at least one complete
-   detection and approach, showing the final tape measurement.
-7. Run `analyze.bat`. It computes signed error = estimated minus measured,
-   mean absolute error, and minimum/maximum error. Run `build_report.bat` to
-   regenerate the six figures and PDF from the recorded results.
+## Separate calibration runs
 
-## Method
+1. At halfway, stationary, collect at least 200 complete marker frames: `collect_calibration.bat` option 1, or `python collect_calibration.py bearing`.
+2. With the board at each of three **tape-measured** distances spanning the planned `D`, collect 50 ToF samples. Run option 2 three times or `python collect_calibration.py range --tape-m 2.0` with your actual tape distance. This appends to `data/calibration/range.csv`.
+3. Run **three separate straight drives** of about `D/2` using `python collect_travel_calibration.py --target-m 1.2` on Ubuntu (replace 1.2 with your approximate D/2). The script stops by odometry, then prompts for an independent tape measurement after each run. It writes `data/calibration/travel.csv`. Keep these distinct from the five scored trials.
+4. Run `calibrate_noise.bat` or `python calibrate.py`. Review the three range biases; if they vary substantially by distance, do not assume one global correction. The script writes `data/noise.json`. The estimator uses full errors, not standard errors of means.
 
-The prediction is `d_pred = d_prev - (x_odom,new - x_odom,old)`, where x odometry
-is the SDK chassis position subscription in metres. A camera frame detects the
-fixed tag, estimates its pose with calibrated intrinsics and tag size, and maps
-the camera-axis range to bumper-to-tag distance using stationary tape surveys.
-The old Phase 2 body transform failed a height check and is not used for range.
-If the pose innovation is within 0.15 m, the correction is
-`d = d_pred + 0.35 * (d_tag - d_pred)`. Corrections never use the ToF because
-Phase 2 observed zero readings. The estimated final distance is logged at the
-stop; the measured final distance is entered separately after the run.
+## Five scored trials
 
-## Submission
+Run `capture_trial.bat` for trials 1-5, or on Ubuntu:
 
-The PDF report, code, and trial results are published at
-https://github.com/ssifat109/robomaster-odometry-phase3. The student will send
-the demonstration videos directly to the TA. Do not describe the old
-simulations as Phase 3 data.
+```bash
+python capture.py --output data/trials/trial_1.json --sensor-ahead-camera-m 0.08 --video
+```
 
-## Phase 4 extension
+Replace `0.08` with the **measured signed offset**. The program takes start marker/ToF bursts, checks corrected range, prompts before driving, stops using odometry at half the corrected initial range, then takes a halfway marker burst. `--video` saves the robot-camera view as an MP4; also film the physical drive for the submission video. It refuses to drive if start data is insufficient and stops on stale odometry or timeout. Supervise the robot; the capture does not sense obstacles.
 
-The Phase 4 bearing-aided EKF localization project, report, figures, source code, trial data, cover artwork, and robot-camera videos for analyzed trials 06–13 are available in [phase4/](phase4/). The Phase 4 analysis uses eight fixed-start trials and reports its calibration assumptions and limitations.
+Only **after** estimates are produced, independently tape the three centre-to-centre tag distances for each trial into `data/tape_distances.csv`. Run `analyze_trials.bat` on Windows. On Ubuntu run `python analyze.py`, `python plot.py results/trial_1_estimate.json` for each trial, then `python build_report.py`. These write JSON estimates, `trial_summary.csv`, 95% ellipse PNGs, and an evidence-based Markdown report draft. The truth CSV is used only to score results, never by the estimator. Report signed and absolute errors for each pair.
 
-The Phase 4 demonstration combines all trial attempts in one side-by-side phone and robot-camera video: https://youtube.com/shorts/OIwx5EAHnV4
+## Important limits
 
+- Current hardware check on the connected robot saw all three AprilTags together in over 200 frames and valid odometry, but all four SDK ToF channels returned 0 mm. The user confirmed no ToF module is installed. `python preflight.py --no-range-sensor` checks camera and odometry only. The software also has an explicit `--manual-range-m` tape fallback, but a tape reading must be labelled as such and does **not** meet the assignment's separate non-camera sensor requirement. Seek a laser/ultrasonic/ToF instrument or TA acceptance before treating a manual fallback as the final submission.
+- At the tape-measured 0.85 m halfway point, an independent 30-frame check of Tag 1's known 0.14 m black-square width found `alpha=613.48 px` at 720p (`data/calibration/camera_focal_check.json`). Scripts now load this measured value by default, and the 200-frame bearing calibration was repeated with it. The side bearings imply 0.866 m and 0.873 m from the stated 0.40 m/0.30 m centre offsets, consistent with the tape placement. This single-tag calibration uses no scored tag-pair distance.
+- The AprilTag video reader processes and records at 15 frames per second, following the TA's suggestion. The 200-frame bearing run therefore takes about 14 seconds.
+- Five scored physical trials, calibration records, and the demonstration video are available. The robot had no ToF or other electronic range sensor, so the initial range used a tape-measure fallback; the assignment's non-camera range-sensor requirement remains unmet. The YouTube demonstration is https://youtu.be/AscSrpfpug8.
+- The photographed tags are **AprilTag 36h11**. The 720p OpenCV pipeline uses `atan((640-u)/alpha)`, resolving `alpha` from `data/calibration/camera_focal_check.json` when present and otherwise falling back to the course value of 905 px. The saved experiment used the separate one-distance check, `alpha=613.485` px; this differs materially from 905 px and is documented as a likely scale-bias source, not a full camera-intrinsic calibration. OpenCV detected all three IDs in the setup image, but that does not establish their live range at every trial position.
+- A tag centre away from the shared line, a board not square to the path, drift sideways, or a heading shift between viewpoints violates the filter model. Reposition and retake a trial rather than silently fitting it.
+- The filter rejects a relative bearing when its scalar normalized innovation squared exceeds 3.84. It retains covariance cross terms when computing Tag 2-3 uncertainty.
+- The TA screenshots show a previous direct-survey map with different geometry and no ToF; they are useful for odometry and field safeguards, but are not Phase 5 measurements.
 
-## Phase 5 extension
+## SDK reference
 
-Phase 5 source code, the worked-example test, calibration and trial data, summary, and map plots are in [phase5/](phase5/). Video files and thumbnail artwork are not stored in GitHub. The demonstration video is on [YouTube](https://youtu.be/AscSrpfpug8). The final Phase 5 report will be added after its final revision. This run used a tape-measured range because the RoboMaster had no non-camera range sensor; the report will explain that limitation.
+The API calls and normalized marker coordinates follow the [official RoboMaster Python SDK documentation](https://robomaster-dev.readthedocs.io/en/latest/python_sdk/robomaster.html).
+
+## Phase 5 submission contents
+
+The repository includes the implementation, worked-example test, calibration records, five raw trial logs, measured distances, summary CSV, map plots, setup photograph, and final report source and PDF. Video files and thumbnail artwork are kept out of GitHub. The demonstration video is available at https://youtu.be/AscSrpfpug8. The report documents that the non-camera range-sensor requirement remains unmet because this robot had no ToF or other electronic range sensor; the start range was measured with a tape.
+
+The robot used for these trials had no non-camera range sensor installed. The initial range was tape-measured, so the experiment does not satisfy the assignment's non-camera sensor requirement; this limitation is documented rather than presented as a sensor measurement.
